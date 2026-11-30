@@ -24,6 +24,9 @@ public class TermuxApplication extends Application {
     public void onCreate() {
         super.onCreate();
 
+        // Tiến trình phụ (:docs, chỉ chạy DocumentsProvider) không khởi tạo gì thêm
+        if (!isMainProcess()) return;
+
         Context context = getApplicationContext();
 
         // Set crash handler for the app
@@ -82,4 +85,21 @@ public class TermuxApplication extends Application {
         preferences.setLogLevel(null, preferences.getLogLevel());
     }
 
+
+    private boolean isMainProcess() {
+        try {
+            String name;
+            if (android.os.Build.VERSION.SDK_INT >= 28) {
+                name = Application.getProcessName();
+            } else {
+                try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/proc/self/cmdline"))) {
+                    name = r.readLine();
+                }
+                if (name != null) name = name.trim();
+            }
+            return name == null || name.equals(getPackageName());
+        } catch (Exception e) {
+            return true;
+        }
+    }
 }
