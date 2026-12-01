@@ -153,7 +153,8 @@ final class TermuxInstaller {
 
                     Logger.logInfo(LOG_TAG, "Extracting bootstrap zip to prefix staging directory \"" + TERMUX_STAGING_PREFIX_DIR_PATH + "\".");
 
-                    final byte[] buffer = new byte[8096];
+                    final byte[] buffer = new byte[256 * 1024];
+                    final java.util.HashSet<String> madeDirs = new java.util.HashSet<>();
                     final List<Pair<String, String>> symlinks = new ArrayList<>(50);
 
                     final byte[] zipBytes = loadZipBytes();
@@ -182,7 +183,8 @@ final class TermuxInstaller {
                                 File targetFile = new File(TERMUX_STAGING_PREFIX_DIR_PATH, zipEntryName);
                                 boolean isDirectory = zipEntry.isDirectory();
 
-                                error = ensureDirectoryExists(isDirectory ? targetFile : targetFile.getParentFile());
+                                File dirToMake = isDirectory ? targetFile : targetFile.getParentFile();
+                                error = madeDirs.add(dirToMake.getPath()) ? ensureDirectoryExists(dirToMake) : null;
                                 if (error != null) {
                                     showBootstrapErrorDialog(activity, whenDone, Error.getErrorMarkdownString(error));
                                     return;
