@@ -61,6 +61,7 @@ public class AetherisPanel {
     private int mHistPos = 0;
     private boolean mAlt = false;
     private boolean mInternalEdit = false;
+    private final AetherisProgressCard mProgress;
 
     public AetherisPanel(TermuxActivity activity) {
         mActivity = activity;
@@ -69,6 +70,8 @@ public class AetherisPanel {
         mState = activity.findViewById(R.id.aetheris_state);
         mExit = activity.findViewById(R.id.aetheris_exit);
         sPanel = new java.lang.ref.WeakReference<>(this);
+        mProgress = new AetherisProgressCard(activity, activity.findViewById(R.id.aetheris_input));
+        AetherisProgressFilter.setListener((s, f, l) -> sHandler.post(() -> { AetherisPanel p = sPanel.get(); if (p != null && s == p.mActivity.getCurrentSession()) p.mProgress.update(f, l); }));
         activity.findViewById(R.id.aetheris_clear_output).setOnClickListener(v -> clearOutput());
         View copyBtn = activity.findViewById(R.id.aetheris_copy_output);
         copyBtn.setOnClickListener(v -> copyAllOutput());
@@ -469,6 +472,7 @@ public class AetherisPanel {
 
     private void handle(TerminalSession session, int code, String param) {
         State st = applyEvent(session, code, param);
+        if (code == 133 && !param.isEmpty() && (param.charAt(0) == 'C' || param.charAt(0) == 'D') && session == mActivity.getCurrentSession()) mProgress.hide();
         if (session == mActivity.getCurrentSession()) render(st);
         checkMode(session);
     }
@@ -539,6 +543,7 @@ public class AetherisPanel {
 
     /** Re-renders the panel for the session now being displayed. */
     public void refresh(TerminalSession session) {
+        mProgress.hide();
         State st = session == null ? null : mStates.get(session);
         render(st == null ? new State() : st);
         if (session != null) checkMode(session);
