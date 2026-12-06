@@ -686,6 +686,10 @@ public final class TerminalEmulator {
      * @param length the number of bytes in the array to process
      */
     public void append(byte[] buffer, int length) {
+        if (mSession instanceof TerminalSession) { // Aetheris: thanh tien trinh gradient + bao % cho the progress
+            byte[] f = AetherisProgressFilter.filter((TerminalSession) mSession, buffer, length);
+            if (f != null) { buffer = f; length = f.length; }
+        }
         for (int i = 0; i < length; i++)
             processByte(buffer[i]);
     }

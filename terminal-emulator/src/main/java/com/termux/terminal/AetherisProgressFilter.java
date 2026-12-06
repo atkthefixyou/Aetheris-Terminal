@@ -23,8 +23,22 @@ public final class AetherisProgressFilter {
 
     private AetherisProgressFilter() {}
 
+    /** Nhan % tien trinh (frac 0..1, label co the null) moi khi gap thanh tien trinh. Goi tu luong doc PTY. */
+    public interface Listener {
+        void onProgress(TerminalSession session, float frac, String label);
+    }
+
+    private static volatile Listener sListener;
+
+    public static void setListener(Listener l) { sListener = l; }
+
     /** Tra ve mang moi neu co thay doi, null neu khong (dung nguyen buffer goc). */
     public static byte[] filter(byte[] buf, int len) {
+        return filter(null, buf, len);
+    }
+
+    /** Nhu filter(buf, len), dong thoi bao % tien trinh cho Listener (neu co session). */
+    public static byte[] filter(TerminalSession session, byte[] buf, int len) {
         boolean hit = false;
         for (int i = 0; i < len; i++) {
             byte b = buf[i];
@@ -32,11 +46,20 @@ public final class AetherisProgressFilter {
         }
         if (!hit) return null;
         String s = new String(buf, 0, len, StandardCharsets.ISO_8859_1);
-        String r = apply(s);
-        return r == null ? null : r.getBytes(StandardCharsets.ISO_8859_1);
+        float[] pct = {-1f};
+        String r = apply(s, pct);
+        if (r == null) return null;
+        Listener l = sListener;
+        if (l != null && session != null && pct[0] >= 0f) l.onProgress(session, pct[0], null);
+        return r.getBytes(StandardCharsets.ISO_8859_1);
     }
 
     static String apply(String s) {
+        return apply(s, null);
+    }
+
+    /** pctOut (neu khac null): pctOut[0] = % cuoi cung tim thay (0..1), giu nguyen -1 neu khong co. */
+    static String apply(String s, float[] pctOut) {
         boolean changed = false;
         StringBuilder sb = new StringBuilder(s.length() + 256);
         Matcher m = APT.matcher(s);
@@ -48,6 +71,7 @@ public final class AetherisProgressFilter {
             if (m.group(1) != null) sb.append(m.group(1));
             double fill = m.group(2) != null ? Math.min(100, Integer.parseInt(m.group(2))) / 100.0 * total : h;
             bar(sb, total, fill, true);
+            if (pctOut != null) pctOut[0] = (float) (fill / total);
             last = m.end();
             changed = true;
         }
@@ -66,6 +90,7 @@ public final class AetherisProgressFilter {
             int total = h + Math.max(0, sp - 1);
             sb.append(cur, last, m.start());
             bar(sb, total, pct / 100.0 * total, false);
+            if (pctOut != null) pctOut[0] = (float) (pct / 100.0);
             if (sp > 0) sb.append(' ');
             sb.append(cur, m.start(3), m.end());
             last = m.end();
