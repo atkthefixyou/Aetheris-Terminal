@@ -74,6 +74,11 @@ rewrite_one() {
   local deb="$1" pkg
   CUR="$deb"
   [ -f "$deb" ] && [ ! -L "$deb" ] || { fail "not a regular file"; return 1; }
+  # lọc nhanh: bỏ qua gói không chứa prefix cũ (payload hoặc maintainer script)
+  if ! { dpkg-deb --fsys-tarfile "$deb" | grep -aqE "$DETECT"; } 2>/dev/null \
+     && ! { dpkg-deb -I "$deb" preinst postinst prerm postrm config 2>/dev/null | grep -aqE "$DETECT"; }; then
+    return 0
+  fi
   WORK="$(mktemp -d "${TMPDIR:-$PREFIX_DIR/tmp}/aetheris-deb.XXXXXX")" || { fail "cannot create temp dir"; return 1; }
   pkg="$WORK/pkg"
 
@@ -121,13 +126,13 @@ rewrite_one() {
   # 3. same-length replacement in files that contain the old prefix (containers skipped)
   collect "$pkg"
   local n=0 f
-  for f in "${TODO[@]}"; do
-    sed -i \
+  if [ ${#TODO[@]} -gt 0 ]; then
+    printf '%s\0' "${TODO[@]}" | xargs -0 -r -P4 -n16 sed -i \
       -e "s|${OLDRE}\\([^.[:alnum:]_]\\)|$NEW\\1|g" \
       -e "s|${OLDRE}\$|$NEW|" \
-      -e "s|/${OLDPKGRE}/files|/$NEWPKG/files|g" "$f" || { fail "sed failed on ${f#$pkg/}"; return 1; }
-    n=$((n + 1)); say "patched ${f#$pkg/}"
-  done
+      -e "s|/${OLDPKGRE}/files|/$NEWPKG/files|g" || { fail "sed failed"; return 1; }
+    n=${#TODO[@]}
+  fi
   for f in "${SKIPPED[@]}"; do echo "aetheris: $(basename "$CUR"): warning: container left unpatched: ${f#$pkg/}" >&2; done
 
   # 4. absolute symlink targets
