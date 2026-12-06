@@ -6,6 +6,12 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StrikethroughSpan;
+import android.text.style.StyleSpan;
+import android.text.style.UnderlineSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -148,7 +154,18 @@ public class AetherisBotPanel {
         mOverlay.setOrientation(LinearLayout.VERTICAL);
         mOverlay.setBackgroundColor(BG);
         mOverlay.setClickable(true);
-        mOverlay.setPadding(dp(8), dp(8), dp(8), dp(8));
+        final int padO = dp(8);
+        int sbO = 0, nbO = 0;
+        int rO1 = activity.getResources().getIdentifier("status_bar_height", "dimen", "android");
+        if (rO1 > 0) sbO = activity.getResources().getDimensionPixelSize(rO1);
+        int rO2 = activity.getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+        if (rO2 > 0) nbO = activity.getResources().getDimensionPixelSize(rO2);
+        mOverlay.setPadding(padO, padO + sbO, padO, padO + nbO); // du phong neu chua co insets
+        mOverlay.setOnApplyWindowInsetsListener((v, ins) -> { // tranh thanh trang thai, thanh dieu huong, ban phim
+            v.setPadding(padO + ins.getSystemWindowInsetLeft(), padO + ins.getSystemWindowInsetTop(),
+                padO + ins.getSystemWindowInsetRight(), padO + ins.getSystemWindowInsetBottom());
+            return ins;
+        });
         mOverlay.setElevation(dp(24));
         mOverlay.setVisibility(View.GONE);
 
@@ -218,6 +235,7 @@ public class AetherisBotPanel {
         mLastLog = null;
         mForceBottom = true;
         mOverlay.setVisibility(View.VISIBLE);
+        mOverlay.requestApplyInsets();
         refresh();
         mCmd.requestFocus();
         KeyboardUtils.showSoftKeyboard(mActivity, mCmd);
@@ -284,7 +302,7 @@ public class AetherisBotPanel {
             View content = mScroll.getChildAt(0);
             boolean atBottom = mForceBottom || content.getBottom() - (mScroll.getHeight() + mScroll.getScrollY()) < dp(60);
             mLastLog = logTxt;
-            mLog.setText(logTxt);
+            mLog.setText(ansi(logTxt));
             if (atBottom) mScroll.post(() -> mScroll.fullScroll(View.FOCUS_DOWN));
         }
         mForceBottom = false;
@@ -319,6 +337,80 @@ public class AetherisBotPanel {
         t.setPadding(dp(12), dp(8), dp(12), dp(8));
         return t;
     }
+
+    // ANSI-BEGIN: doi mau SGR (16 mau, 256 mau, truecolor, dam/nghieng/gach) thanh span
+    private static final int[] ANSI16 = {
+        0xFF555555, 0xFFCD3131, 0xFF0DBC79, 0xFFE5E510, 0xFF2472C8, 0xFFBC3FBC, 0xFF11A8CD, 0xFFE5E5E5,
+        0xFF888888, 0xFFF14C4C, 0xFF23D18B, 0xFFF5F543, 0xFF3B8EEA, 0xFFD670D6, 0xFF29B8DB, 0xFFFFFFFF};
+
+    private static int color256(int n) {
+        if (n < 16) return ANSI16[n];
+        if (n >= 232) { int g = 8 + (n - 232) * 10; return 0xFF000000 | g << 16 | g << 8 | g; }
+        n -= 16;
+        int r = n / 36, g = (n / 6) % 6, b = n % 6;
+        return 0xFF000000 | (r == 0 ? 0 : 55 + r * 40) << 16 | (g == 0 ? 0 : 55 + g * 40) << 8 | (b == 0 ? 0 : 55 + b * 40);
+    }
+
+    private static int sgrNum(String t) {
+        if (t.isEmpty()) return 0;
+        try { return Integer.parseInt(t); } catch (NumberFormatException e) { return -1; }
+    }
+
+    private static void paint(SpannableStringBuilder sb, int from, int fg, int st) {
+        int to = sb.length();
+        if (to <= from) return;
+        if (fg != 0) sb.setSpan(new ForegroundColorSpan(fg), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if ((st & 3) != 0) sb.setSpan(new StyleSpan((st & 3) == 3 ? Typeface.BOLD_ITALIC : (st & 1) != 0 ? Typeface.BOLD : Typeface.ITALIC), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if ((st & 4) != 0) sb.setSpan(new UnderlineSpan(), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        if ((st & 8) != 0) sb.setSpan(new StrikethroughSpan(), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+
+    static CharSequence ansi(String s) {
+        SpannableStringBuilder sb = new SpannableStringBuilder();
+        int fg = 0, st = 0, run = 0, n = s.length();
+        for (int i = 0; i < n; i++) {
+            char c = s.charAt(i);
+            if (c != 27) { sb.append(c); continue; }
+            if (i + 1 >= n || s.charAt(i + 1) != '[') continue;
+            int k = i + 2;
+            while (k < n && (s.charAt(k) == ';' || (s.charAt(k) >= '0' && s.charAt(k) <= '9'))) k++;
+            if (k >= n) break; // chuoi bi cat
+            if (s.charAt(k) == 'm') {
+                paint(sb, run, fg, st);
+                run = sb.length();
+                String[] p = s.substring(i + 2, k).split(";", -1);
+                for (int q = 0; q < p.length; q++) {
+                    int v = sgrNum(p[q]);
+                    if (v == 0) { fg = 0; st = 0; }
+                    else if (v == 1) st |= 1;
+                    else if (v == 3) st |= 2;
+                    else if (v == 4) st |= 4;
+                    else if (v == 9) st |= 8;
+                    else if (v == 22) st &= ~1;
+                    else if (v == 23) st &= ~2;
+                    else if (v == 24) st &= ~4;
+                    else if (v == 29) st &= ~8;
+                    else if (v >= 30 && v <= 37) fg = ANSI16[v - 30];
+                    else if (v >= 90 && v <= 97) fg = ANSI16[v - 90 + 8];
+                    else if (v == 39) fg = 0;
+                    else if (v == 38 || v == 48) {
+                        int mode = q + 1 < p.length ? sgrNum(p[q + 1]) : -1;
+                        if (mode == 2 && q + 4 < p.length) {
+                            if (v == 38) fg = 0xFF000000 | (sgrNum(p[q + 2]) & 255) << 16 | (sgrNum(p[q + 3]) & 255) << 8 | (sgrNum(p[q + 4]) & 255);
+                            q += 4;
+                        } else if (mode == 5 && q + 2 < p.length) {
+                            if (v == 38) fg = color256(Math.max(0, Math.min(255, sgrNum(p[q + 2]))));
+                            q += 2;
+                        } else q = p.length;
+                    }
+                }
+            }
+            i = k;
+        }
+        paint(sb, run, fg, st);
+        return sb;
+    }
+    // ANSI-END
 
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, mActivity.getResources().getDisplayMetrics());
