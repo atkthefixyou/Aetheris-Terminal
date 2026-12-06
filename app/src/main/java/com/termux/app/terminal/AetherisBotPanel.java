@@ -26,6 +26,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.termux.app.TermuxActivity;
+import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.view.KeyboardUtils;
 import com.termux.terminal.TerminalSession;
 
@@ -135,7 +136,7 @@ public class AetherisBotPanel {
 
         mLauncher = new TextView(activity);
         mLauncher.setTextColor(Color.WHITE);
-        mLauncher.setTextSize(12);
+        mLauncher.setTextSize(15);
         mLauncher.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         mLauncher.setPadding(dp(10), dp(6), dp(10), dp(6));
         GradientDrawable lb = new GradientDrawable();
@@ -184,17 +185,19 @@ public class AetherisBotPanel {
         mOverlay.addView(top);
 
         mStat = new TextView(activity);
-        mStat.setTextColor(FG);
-        mStat.setTextSize(12);
-        mStat.setTypeface(Typeface.MONOSPACE);
+        mStat.setTextColor(Color.parseColor("#E3EBFF"));
+        mStat.setTextSize(15);
+        mStat.setTypeface(monoFont());
+        mStat.setLineSpacing(dp(3), 1f);
         mStat.setPadding(dp(4), dp(8), dp(4), dp(8));
         mOverlay.addView(mStat);
 
         mScroll = new ScrollView(activity);
         mLog = new TextView(activity);
-        mLog.setTextColor(FG);
-        mLog.setTextSize(11);
-        mLog.setTypeface(Typeface.MONOSPACE);
+        mLog.setTextColor(Color.parseColor("#D5E0F7"));
+        mLog.setTextSize(14.5f);
+        mLog.setTypeface(monoFont());
+        mLog.setLineSpacing(dp(3), 1f);
         mLog.setTextIsSelectable(true);
         mLog.setPadding(dp(4), dp(4), dp(4), dp(4));
         mScroll.addView(mLog);
@@ -208,6 +211,8 @@ public class AetherisBotPanel {
         mCmd.setHint("Lệnh cho bot (vd: farm off, sell)");
         mCmd.setHintTextColor(DIM);
         mCmd.setTextColor(Color.WHITE);
+        mCmd.setTextSize(16);
+        mCmd.setTypeface(monoFont());
         mCmd.setImeOptions(EditorInfo.IME_ACTION_SEND);
         mCmd.setOnEditorActionListener((v, id, ev) -> { send(); return true; });
         row.addView(mCmd, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -317,7 +322,13 @@ public class AetherisBotPanel {
     private TextView tab(String label, final String id, boolean on) {
         TextView t = button(label);
         t.setTextColor(on ? GREEN : DIM);
-        if (id.equals(mSel)) t.setBackgroundColor(TAB_ON);
+        if (id.equals(mSel)) {
+            GradientDrawable tb = new GradientDrawable();
+            tb.setColor(TAB_ON);
+            tb.setCornerRadius(dp(12));
+            tb.setStroke(dp(1), FG);
+            t.setBackground(tb);
+        }
         t.setOnClickListener(v -> {
             mSel = id;
             mTabKey = null;
@@ -332,8 +343,8 @@ public class AetherisBotPanel {
         TextView t = new TextView(mActivity);
         t.setText(text);
         t.setTextColor(FG);
-        t.setTextSize(13);
-        t.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
+        t.setTextSize(16);
+        t.setTypeface(Typeface.create(monoFont(), Typeface.BOLD));
         t.setPadding(dp(12), dp(8), dp(12), dp(8));
         return t;
     }
@@ -411,6 +422,20 @@ public class AetherisBotPanel {
         return sb;
     }
     // ANSI-END
+
+    private Typeface mMono;
+
+    /** Font cua terminal (~/.termux/font.ttf) neu co, khong thi monospace he thong. */
+    private Typeface monoFont() {
+        if (mMono == null) {
+            mMono = Typeface.MONOSPACE;
+            try {
+                java.io.File f = new java.io.File(TermuxConstants.TERMUX_HOME_DIR_PATH + "/.termux/font.ttf");
+                if (f.isFile()) mMono = Typeface.createFromFile(f);
+            } catch (Exception ignored) { }
+        }
+        return mMono;
+    }
 
     private int dp(int v) {
         return (int) TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, mActivity.getResources().getDisplayMetrics());
