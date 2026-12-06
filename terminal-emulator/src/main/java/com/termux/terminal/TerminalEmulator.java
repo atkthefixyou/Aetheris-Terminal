@@ -2774,6 +2774,7 @@ public final class TerminalEmulator {
         switch (value) {
             case 133: // Shell integration marks (prompt/command/output/exit), used by Aetheris UI.
             case 6973: // Aetheris: "cwd;branch" reported by the shell before each prompt.
+            case 6974: // Aetheris: giao dien rieng tung bot "<loai>;<id>;<base64>".
                 if (mClient != null && mSession instanceof TerminalSession) {
                     mClient.onShellIntegrationEvent((TerminalSession) mSession, value, textParameter);
                 }
