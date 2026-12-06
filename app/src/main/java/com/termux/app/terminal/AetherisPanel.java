@@ -19,6 +19,7 @@ import com.termux.shared.termux.TermuxConstants;
 import com.termux.shared.termux.extrakeys.SpecialButton;
 import com.termux.shared.view.KeyboardUtils;
 import com.termux.view.TerminalView;
+import com.termux.terminal.AetherisProgressFilter;
 import com.termux.terminal.TerminalEmulator;
 import com.termux.terminal.TerminalSession;
 
