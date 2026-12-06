@@ -62,6 +62,7 @@ public class AetherisPanel {
     private boolean mAlt = false;
     private boolean mInternalEdit = false;
     private final AetherisProgressCard mProgress;
+    private final AetherisBotPanel mBotPanel;
 
     public AetherisPanel(TermuxActivity activity) {
         mActivity = activity;
@@ -71,6 +72,11 @@ public class AetherisPanel {
         mExit = activity.findViewById(R.id.aetheris_exit);
         sPanel = new java.lang.ref.WeakReference<>(this);
         mProgress = new AetherisProgressCard(activity, activity.findViewById(R.id.aetheris_input));
+        mBotPanel = new AetherisBotPanel(activity, () -> {
+            TerminalSession cs = activity.getCurrentSession();
+            if (cs != null) checkMode(cs);
+            requestInputFocus();
+        });
         AetherisProgressFilter.setListener((s, f, l) -> sHandler.post(() -> { AetherisPanel p = sPanel.get(); if (p != null && s == p.mActivity.getCurrentSession()) p.mProgress.update(f, l); }));
         activity.findViewById(R.id.aetheris_clear_output).setOnClickListener(v -> clearOutput());
         View copyBtn = activity.findViewById(R.id.aetheris_copy_output);
@@ -125,6 +131,7 @@ public class AetherisPanel {
     /** Called when terminal text changes: switches input between the INPUT card and the terminal (vim, htop...). */
     public void checkMode(TerminalSession session) {
         if (session != mActivity.getCurrentSession()) return;
+        if (mBotPanel != null && mBotPanel.isOpen()) return; // ban phim dang danh cho o lenh cua panel bot
         TerminalEmulator emu = session.getEmulator();
         State cs = mStates.get(session);
         // Lenh chay lau (rish, apt hoi Y/n, python...): go truc tiep vao terminal de phim (Backspace, mui ten, Ctrl) hoat dong dung.
@@ -487,6 +494,8 @@ public class AetherisPanel {
             int i = param.lastIndexOf(';');
             st.cwd = i < 0 ? param : param.substring(0, i);
             st.branch = i < 0 ? "" : param.substring(i + 1);
+        } else if (code == 6974) {
+            AetherisBotPanel.onEvent(session, param); // giao dien rieng tung bot (AETHERIS_BOTUI=1)
         } else if (code == 133 && !param.isEmpty()) {
             char kind = param.charAt(0);
             if (kind == 'C') {
@@ -546,6 +555,7 @@ public class AetherisPanel {
         mProgress.hide();
         State st = session == null ? null : mStates.get(session);
         render(st == null ? new State() : st);
+        mBotPanel.onSessionChanged();
         if (session != null) checkMode(session);
     }
 
